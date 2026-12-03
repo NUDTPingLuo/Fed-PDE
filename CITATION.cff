@@ -1,7 +1,9 @@
 cff-version: 1.2.0
 message: "If you use this software, cite this repository and the exact Git commit."
 type: software
-version: "1.1.0"
+version: "1.1.1"
+doi: "10.5281/zenodo.24772335"
+date-released: 2026-12-03
 title: "Fed-PDE: solution-space heterogeneity in federated PDE learning"
 license: MIT
 repository-code: "https://github.com/NUDTPingLuo/Fed-PDE"

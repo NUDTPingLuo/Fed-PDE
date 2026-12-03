@@ -29,7 +29,7 @@
       "affiliation": "PDL Lab, College of Computer Science and Technology, National University of Defense Technology"
     }
   ],
-  "description": "Source code, configurations, tests, recorded seed-level results and analysis tools for solution-space heterogeneity in federated PDE learning and SB-CFO. Version 1.1.0 includes corrected cylinder geometry-mask alignment, the complete cylinder rerun, updated plotting and six-author metadata. Raw public datasets are obtained separately from their original providers.",
+  "description": "Source code, configurations and tests for solution-space heterogeneity in federated PDE learning. The README documents the workflows for geometry comparisons, response-shift calibration on held-out pools, and validation-selected prediction across seven tasks. Earlier benchmark results and supplementary SB-CFO experiments are also included. Raw public datasets are distributed by their original providers.",
   "keywords": [
     "federated learning",
     "partial differential equations",
@@ -43,6 +43,5 @@
       "relation": "isSupplementTo",
       "scheme": "url"
     }
-  ],
-  "version": "1.1.0"
+  ]
 }

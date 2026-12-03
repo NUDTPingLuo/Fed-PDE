@@ -128,6 +128,11 @@ python tools/check_notation_geometry.py
 [MIT](LICENSE). See [CITATION.cff](CITATION.cff) for software authorship.
 Third-party data and dependencies retain their own licenses.
 
+The three-figure workflow is archived on [Zenodo](https://doi.org/10.5281/zenodo.24772335).
+Use [GitHub tag v1.1.1](https://github.com/NUDTPingLuo/Fed-PDE/tree/v1.1.1),
+commit `1994d89`, to reproduce the manuscript. The figure Source Data accompany
+the manuscript; third-party datasets remain at the upstream sources.
+
 The earlier v1.0 release, including its recorded results, remains archived at
 [DOI: 10.5281/zenodo.23662112](https://doi.org/10.5281/zenodo.23662112).
 That archive predates the cylinder correction. Cite the exact Git commit when
