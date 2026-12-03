@@ -71,7 +71,7 @@ def _step(model, optimizer, inputs, targets, indices, device):
 
 
 def fedavg_train(client_inputs, client_targets, cfg, seed,
-                 checkpoint_rounds=None):
+                 checkpoint_rounds=None, on_round_end=None):
     device = resolve_device(cfg['device'])
     global_model = _model(
         cfg, client_inputs[0], client_targets[0], seed, device)
@@ -111,6 +111,8 @@ def fedavg_train(client_inputs, client_targets, cfg, seed,
                 averaged[key] = states[0][key]
         _load(global_model, averaged)
         completed_round = round_index + 1
+        if on_round_end is not None:
+            on_round_end(completed_round, global_model)
         if requested is not None and completed_round in requested:
             history[completed_round] = _state(global_model)
     final = _state(global_model)

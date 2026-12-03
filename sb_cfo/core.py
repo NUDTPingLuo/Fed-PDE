@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from util.schedules import round_learning_rate, validate_schedule
+from . import METHODS
 
 
 @dataclass
@@ -19,6 +20,21 @@ class ClientShard:
     inputs: np.ndarray
     targets: np.ndarray
     labels: np.ndarray
+
+
+def shuffle_bin_memberships(clients, seed):
+    """Fixed per-client permutations; share the original ordered training arrays."""
+    rng = np.random.RandomState((int(seed) + 900001) % 2**32)
+    return [ClientShard(c.inputs, c.targets, rng.permutation(c.labels)) for c in clients]
+
+
+def full_gradient_corrections(model, clients, batch_size, device, strength):
+    """At broadcast w, use every example once. No bin or test labels required."""
+    sizes = np.asarray([len(c.inputs) for c in clients])
+    gradients = torch.stack([mean_gradient(model, c, np.arange(n), batch_size, device)
+                             for c, n in zip(clients, sizes)])
+    weights = gradients.new_tensor(sizes / sizes.sum())
+    return strength * ((weights @ gradients) - gradients)
 
 
 def real_vector(tensors):
@@ -214,8 +230,10 @@ def train(model, clients, test_inputs, test_targets, training, control, seed,
     are retained on CPU between visits. Both algorithms use the same initial
     model, client minibatch seeds, local-step budget and sample-count weights.
     """
-    if method not in {'fedavg', 'sb_cfo'}:
+    if method not in METHODS:
         raise ValueError("unknown federated method")
+    if method == 'full_gradient' and control['samples_per_client_bin'] != 0:
+        raise ValueError("full_gradient requires uncapped gradients")
     validate_schedule(training)
     rate = training.get('participation_rate', 1.)
     schedule = participation_schedule(len(clients), training['n_rounds'], rate, seed)
@@ -225,6 +243,8 @@ def train(model, clients, test_inputs, test_targets, training, control, seed,
     model = model.to(device)
     worker = copy.deepcopy(model)
     counts = count_matrix(clients, control['n_bins'])
+    prototype_clients = (shuffle_bin_memberships(clients, seed)
+                         if method == 'sb_cfo_shuffled' else clients)
     weights = counts.sum(1) / counts.sum()
     dimension = real_vector(model.parameters()).numel()
     model_bytes = sum(t.numel() * t.element_size() for t in model.state_dict().values())
@@ -244,21 +264,30 @@ def train(model, clients, test_inputs, test_targets, training, control, seed,
     rounds, batch_size = training['n_rounds'], training['batch_size']
     for t in range(rounds + 1):
         snapshot = None
-        refresh = (method == 'sb_cfo' and t < rounds
+        refresh = (method != 'fedavg' and t < rounds
                    and t % control['refresh_every'] == 0)
         if refresh:
             then = time.perf_counter()
-            snapshot = bin_gradient_snapshot(
-                model, clients, control['n_bins'], batch_size, device,
-                control['samples_per_client_bin'], seed + 400003 + t)
-            corrections = correction_vectors(counts, snapshot['prototypes'], control['strength'])
+            if method == 'full_gradient':
+                corrections = full_gradient_corrections(
+                    model, clients, batch_size, device, control['strength'])
+                visits = int(counts.sum())
+                # Each client sends g_k, retains it and receives the pooled mean.
+                vectors = 2 * len(clients)
+            else:
+                estimates = bin_gradient_snapshot(
+                    model, prototype_clients, control['n_bins'], batch_size, device,
+                    control['samples_per_client_bin'], seed + 400003 + t)
+                corrections = correction_vectors(counts, estimates['prototypes'], control['strength'])
+                visits = estimates['examples']
+                vectors = int(np.count_nonzero(counts)) + len(clients) * control['n_bins']
+                if method == 'sb_cfo':
+                    snapshot = estimates
+                del estimates
             prototype_seconds += time.perf_counter() - then
-            costs['prototype_examples'] += snapshot['examples']
+            costs['prototype_examples'] += visits
             costs['prototype_refreshes'] += 1
-            # Logical FL payload: one mean per occupied client-bin upstream;
-            # broadcast all B prototypes to each of K clients downstream.
-            costs['prototype_communication_bytes'] += vector_bytes * (
-                int(np.count_nonzero(counts)) + len(clients) * control['n_bins'])
+            costs['prototype_communication_bytes'] += vector_bytes * vectors
             last_refresh = t
         if t in checkpoints:
             error = evaluate(model, test_inputs, test_targets, batch_size, device,
@@ -314,7 +343,7 @@ def train(model, clients, test_inputs, test_targets, training, control, seed,
                 if not torch.isfinite(loss):
                     raise FloatingPointError("non-finite local loss; check learning rate")
                 loss.backward()
-                if method == 'sb_cfo':
+                if method != 'fedavg':
                     add_correction(worker, correction)
                 optimizer.step()
                 costs['optimizer_examples'] += len(indices)

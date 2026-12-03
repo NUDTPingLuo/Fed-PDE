@@ -111,6 +111,32 @@ class SBCFOCoreTests(unittest.TestCase):
         torch.testing.assert_close(p @ q, torch.zeros(q.shape[1]), atol=1e-6, rtol=0)
         self.assertEqual(snapshot['examples'], 10)
 
+    def test_shuffled_membership_preserves_samples_counts_and_is_fixed(self):
+        from sb_cfo.core import shuffle_bin_memberships
+        labels = [c.labels.copy() for c in self.clients]
+        shuffled = shuffle_bin_memberships(self.clients, 12)
+        repeat = shuffle_bin_memberships(self.clients, 12)
+        for c, a, b, original in zip(self.clients, shuffled, repeat, labels):
+            self.assertIs(c.inputs, a.inputs)
+            self.assertIs(c.targets, a.targets)
+            np.testing.assert_array_equal(c.labels, original)
+            np.testing.assert_array_equal(np.bincount(a.labels), np.bincount(original))
+            np.testing.assert_array_equal(a.labels, b.labels)
+        self.assertTrue(any(np.any(a.labels != c.labels) for c, a in zip(self.clients, shuffled)))
+
+    def test_full_correction_weighting_and_control_costs(self):
+        import torch
+        from sb_cfo.core import full_gradient_corrections
+        g = self.snapshot()['gradients']
+        q = full_gradient_corrections(self.model, self.clients, 2, 'cpu', 1.)
+        torch.testing.assert_close(g + q, (torch.tensor([.4, .6]) @ g).expand_as(g))
+        for method, vectors in [('sb_cfo', 8), ('sb_cfo_shuffled', 8), ('full_gradient', 4)]:
+            rows, _ = self.train(method)
+            self.assertEqual(rows[-1]['prototype_examples'], 20)
+            self.assertEqual(rows[-1]['prototype_communication_bytes'], 2 * vectors * 3 * 4)
+            if method == 'full_gradient':
+                self.assertLess(rows[0]['gradient_variance_after'], 1e-10)
+
     def test_ideal_bin_means_cancel_client_bias_and_identical_histograms_give_zero(self):
         import torch
         from sb_cfo.core import correction_vectors

@@ -10,6 +10,7 @@ import copy
 from pathlib import Path
 
 import yaml
+from sb_cfo import CONTROL_ABLATIONS, METHODS
 
 from util.round_tracking import resolve_round_checkpoints
 from util.schedules import validate_schedule
@@ -73,6 +74,8 @@ def build_plan(args):
             output = Path(args.output_dir or cfg['output_dir'])
             if not output.is_absolute():
                 output = ROOT / output
+            if not args.output_dir and set(cfg['methods']).intersection(CONTROL_ABLATIONS):
+                output = output.parent / (output.name + '_controls')
             if args.smoke:
                 output /= 'smoke'
             output /= task
@@ -94,8 +97,10 @@ def validate(cfg):
     validate_schedule(training)
     methods = cfg.get('methods', ['fedavg', 'sb_cfo'])
     if (not methods or len(set(methods)) != len(methods) or 'fedavg' not in methods
-            or set(methods) - {'fedavg', 'sb_cfo'}):
-        raise ValueError('methods must be unique and include fedavg; supported: fedavg, sb_cfo')
+            or set(methods) - set(METHODS)):
+        raise ValueError(f'methods must be unique and include fedavg; supported: {METHODS}')
+    if 'full_gradient' in methods and control['samples_per_client_bin'] != 0:
+        raise ValueError('full_gradient comparisons require uncapped gradient snapshots')
     for value in (cfg['n_clients'], cfg['n_bins'], cfg['min_client_samples'],
                   training['n_rounds'], training['local_steps'], training['log_every'],
                   control['refresh_every']):
@@ -142,7 +147,7 @@ def parse_args(argv=None):
     parser.add_argument('--viscosities', nargs='+', type=float)
     parser.add_argument('--alphas', nargs='+', type=float)
     parser.add_argument('--seeds', nargs='+', type=int)
-    parser.add_argument('--methods', nargs='+', choices=['fedavg', 'sb_cfo'],
+    parser.add_argument('--methods', nargs='+', choices=METHODS,
                         help='default: paired fedavg and sb_cfo; IID is always included')
     parser.add_argument(
         '--optimizer', choices=['sgd', 'adam'],

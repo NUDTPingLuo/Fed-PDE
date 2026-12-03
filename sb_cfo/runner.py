@@ -23,11 +23,11 @@ from util.partitioning import (
     cluster_solution_responses, partition_clients, partition_clients_iid)
 from util.torch_training import TorchCartesianDeepONet
 
-from .core import ClientShard, count_matrix, train, participation_schedule
+from .core import ClientShard, count_matrix, train, participation_schedule, shuffle_bin_memberships
+from . import DEFAULT_METHODS, METHODS
 from util.schedules import validate_schedule
 
 ROOT = Path(__file__).resolve().parents[1]
-METHODS = ('fedavg', 'sb_cfo')
 SCHEMA_VERSION = 2
 
 
@@ -65,7 +65,7 @@ def effective_base(cfg):
 def specification(cfg, base):
     """Hash settings, source versions and external-data identity before reuse."""
     source_names = [
-        'sb_cfo_main.py', 'sb_cfo/core.py', 'sb_cfo/runner.py', 'util/schedules.py',
+        'sb_cfo_main.py', 'sb_cfo/__init__.py', 'sb_cfo/core.py', 'sb_cfo/runner.py', 'util/schedules.py',
         'experiment.py', 'operator_tasks/tasks.py', 'util/partitioning.py',
         'util/torch_training.py', 'util/io_utils.py', 'real_world/models.py',
         'real_world/datasets.py', 'real_world/benchmark.py',
@@ -227,7 +227,7 @@ def summarize(rows, final_round):
 def expected_keys(cfg):
     return {(method, condition_name(alpha), seed, t)
             for seed in cfg['seeds'] for alpha in [None] + cfg['alpha_values']
-            for method in cfg.get('methods', METHODS) for t in cfg['round_checkpoints']}
+            for method in cfg.get('methods', DEFAULT_METHODS) for t in cfg['round_checkpoints']}
 
 
 def valid_keys(rows):
@@ -241,7 +241,7 @@ def valid_keys(rows):
 
 def run_experiment(cfg, force=False, validate_only=False):
     cfg = copy.deepcopy(cfg)
-    methods = tuple(cfg.get('methods', METHODS))
+    methods = tuple(cfg.get('methods', DEFAULT_METHODS))
     if (not methods or len(set(methods)) != len(methods) or 'fedavg' not in methods
             or set(methods) - set(METHODS)):
         raise ValueError("methods must be unique and contain fedavg with supported comparators")
@@ -292,7 +292,9 @@ def run_experiment(cfg, force=False, validate_only=False):
             protocol=dict(
                 methods=list(methods), reference='sample-balanced bin-stratified IID',
                 prototype='client-local conditional mean gradients, weighted by n_kb/N_b',
-                correction='strength * sum_b (pi_b - h_kb) c_b; added before optimizer.step',
+                correction='Bin methods: strength * sum_b (pi_b - h_kb) c_b; full_gradient: strength * (g - g_k); added before optimizer.step. FedAvg: none.',
+                shuffle='Within-client fixed permutation; RandomState((seed+900001) mod 2^32), client order. Only prototype memberships change.',
+                control_cost='prototype_* includes full-client gradient refreshes for full_gradient. Each refresh sends and receives one gradient vector per client.',
                 optimizer_state='persistent per client, stored on CPU between visits',
                 learning_rate_schedule=dict(
                     name=cfg['training'].get('lr_schedule', 'cosine'),
@@ -354,6 +356,11 @@ def run_experiment(cfg, force=False, validate_only=False):
         for alpha in [None] + cfg['alpha_values']:
             condition = condition_name(alpha)
             clients, split = split_data(cfg, data, alpha)
+            if 'sb_cfo_shuffled' in methods:
+                shuffled = shuffle_bin_memberships(clients, seed)
+                split['shuffled_membership_sha256'] = [digest_array(c.labels) for c in shuffled]
+                split['shuffled_changed_counts'] = [int(np.count_nonzero(a.labels != b.labels))
+                                                    for a, b in zip(clients, shuffled)]
             metadata['partitions']['{}:{}'.format(seed, condition)] = split
             for method in methods:
                 wanted = {(method, condition, seed, t) for t in cfg['round_checkpoints']}

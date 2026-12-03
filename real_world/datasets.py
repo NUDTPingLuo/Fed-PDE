@@ -285,7 +285,7 @@ def _cylinder_anchors(length, history_frames, history_stride,
     return anchors
 
 
-def _cylinder_windows(records, cfg, stride):
+def _cylinder_windows(records, cfg, stride, groups=None):
     history_frames = int(cfg.get('history_frames', 4))
     history_stride = int(cfg.get('history_stride', 1))
     target_offsets = [int(value) for value in cfg.get(
@@ -316,6 +316,8 @@ def _cylinder_windows(records, cfg, stride):
             len(u), history_frames, history_stride, target_offsets,
             window_stride, maximum)
         for anchor in anchors:
+            if groups is not None:
+                groups.append(str(Path(record['subset']) / Path(record['case']).name))
             history = []
             first = anchor - (history_frames - 1) * history_stride
             for time_index in range(first, anchor + 1, history_stride):
@@ -349,7 +351,8 @@ def load_cfdbench_cylinder(cfg):
     selected = [cases[int(index)] for index in chosen]
     train_cases = selected[:int(cfg['n_train'])]
     test_cases = selected[int(cfg['n_train']):]
-    train_inputs, train_targets = _cylinder_windows(train_cases, cfg, stride)
+    groups = [] if cfg.get('record_train_groups') else None
+    train_inputs, train_targets = _cylinder_windows(train_cases, cfg, stride, groups)
     test_inputs, test_targets = _cylinder_windows(test_cases, cfg, stride)
     data = PublicPDEData(
         _float_nchw(train_inputs, 'train inputs'),
@@ -362,6 +365,7 @@ def load_cfdbench_cylinder(cfg):
         'target_offsets', [1, 20, 100])]
     return _with_metadata(data, {
         'dataset': 'CFDBench conditioned cylinder flow',
+        **({'train_window_cases': groups} if groups is not None else {}),
         'operator': (
             f'{history_frames}-frame velocity history and case conditions -> '
             f'velocity offsets {target_offsets}'),

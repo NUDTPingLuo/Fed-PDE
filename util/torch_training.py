@@ -159,7 +159,7 @@ def _step_batches(n_samples, batch_size, steps, rng):
 
 def fedavg_train(client_inputs, client_targets, n_rounds, local_steps, lr,
                  optimizer, model_spec, init_seed, verbose=False,
-                 checkpoint_rounds=None):
+                 checkpoint_rounds=None, on_round_end=None):
     device = _device(model_spec)
     _configure_reproducibility(init_seed, device)
     datasets = [
@@ -218,6 +218,8 @@ def fedavg_train(client_inputs, client_targets, n_rounds, local_steps, lr,
                     for index, state in enumerate(states))
             global_model.load_state_dict(averaged)
         completed_round = round_index + 1
+        if on_round_end is not None:
+            on_round_end(completed_round, global_model)
         if requested is not None and completed_round in requested:
             history[completed_round] = _cpu_state(global_model)
         if verbose:

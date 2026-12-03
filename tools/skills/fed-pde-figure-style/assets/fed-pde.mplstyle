@@ -1,0 +1,20 @@
+font.family: sans-serif
+font.sans-serif: DejaVu Sans, Arial, Helvetica
+font.size: 6.4
+figure.figsize: 7.0866, 4.2488
+figure.facecolor: white
+axes.facecolor: white
+text.color: 252525
+axes.labelcolor: 252525
+axes.edgecolor: a8afb5
+axes.linewidth: 0.55
+axes.spines.top: False
+axes.spines.right: False
+xtick.color: 555555
+ytick.color: 555555
+xtick.labelsize: 5.8
+ytick.labelsize: 5.8
+legend.frameon: False
+pdf.fonttype: 42
+svg.fonttype: none
+savefig.dpi: 400
