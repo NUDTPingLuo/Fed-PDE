@@ -28,6 +28,10 @@ COND = ('#527DA7', '#579B92', '#9884AC', '#C58253')
 MARK = ('o', 's', '^', 'D')
 plt.rcParams.update({
     'font.family': 'sans-serif', 'font.sans-serif': ['DejaVu Sans', 'Arial'],
+    'font.size': 7, 'text.color': '#262626', 'axes.labelcolor': '#262626',
+    'xtick.color': '#58636A', 'ytick.color': '#58636A', 'axes.edgecolor': '#87949D',
+    'axes.linewidth': .6, 'axes.spines.right': False, 'axes.spines.top': False,
+    'axes.spines.left': False, 'legend.frameon': False, 'savefig.facecolor': 'white',
     'pdf.fonttype': 42, 'svg.fonttype': 'none',
 })
 
