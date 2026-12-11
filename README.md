@@ -2,6 +2,8 @@
 
 Code and recorded results for solution-space Dirichlet partitioning, FedAvg
 and SB-CFO across seven controlled and public PDE-learning tasks.
+The current manuscript is titled *Physical response heterogeneity and learning
+dynamics in federated PDE modelling*.
 
 ## Install
 
@@ -53,19 +55,41 @@ python plot_fig2_calibration.py
 Output: `output/fig2_calibration/fig2_calibration.pdf`.
 See [the calibration protocol](docs/ALPHA_RECALIBRATION.md) for budgets and targets.
 
-**Fig. 3 — Seven-task training and prediction.** Use the bundled formal/public
-seed diagnostics for the original training protocol. Generate the separate
-validation-selected results (including the final checkpoint of each same run):
+**Fig. 3a — Input-matched Burgers comparison.** This experiment uses newly
+generated low-viscosity Burgers pools (viscosity 0.005), ten clients with 40
+training examples each, and a frozen High/Low pair per pool. It asks whether
+response separation is accompanied by changes in five-step update variance or
+validation-selected test error after matching input distances. It shares the
+equal-capacity allocation design with Fig. 2, but does not train the held-out
+partitions selected by Fig. 2's calibration. The fixed-rule control uses the
+same pools and restricts both arms to input bins with alpha 0.1.
+
+```bash
+python experiment_fig2_fig3_bridge.py --stage all --device cuda:0
+python experiment_fig3_fixed_alpha_bridge.py --stage all --device cuda:0
+```
+
+See [the original comparison](docs/fig2_fig3_bridge.md) and
+[the fixed-rule control](docs/fig3_fixed_alpha_bridge.md) for staged execution,
+matching thresholds and output definitions. The two designs reuse five pools;
+treat them as separate comparisons, not ten independent repeats.
+
+**Fig. 3b–e — Seven-task training and prediction.** Use the bundled formal/public
+seed diagnostics for the original protocol and generate the separate
+validation-selected results, including the final checkpoint of each run:
 
 ```bash
 python best_val_main.py --task all --dry-run
 python best_val_main.py --task all --device cuda:0
-python plot_fig3_training_v5.py
+python plot_fig3_bridge_first.py --with-fixed-rule --compact-labels --caption-first --grouped-spacing
 ```
 
-Output: `output/fig3_training_v5/fig3_training_v5.pdf`.
-See [the checkpoint-selection protocol](docs/BEST_VAL.md). Smoke runs use
-separate outputs and do not reproduce the reported estimates.
+Output: `output/fig3_grouped_spacing/fig3_grouped_spacing_preview.pdf`, with a
+companion CSV for panel a. If the manuscript Source Data are available,
+`--benchmark-source-data /path/to/Figure_3` can replace the regenerated
+seven-task input to the plotting command. It still reads the two completed
+Burgers comparison runs. See [the checkpoint-selection protocol](docs/BEST_VAL.md).
+Smoke runs use separate outputs and do not reproduce the reported estimates.
 
 ## Original benchmark and supplementary experiments
 
@@ -128,10 +152,11 @@ python tools/check_notation_geometry.py
 [MIT](LICENSE). See [CITATION.cff](CITATION.cff) for software authorship.
 Third-party data and dependencies retain their own licenses.
 
-The three-figure workflow is archived on [Zenodo](https://doi.org/10.5281/zenodo.24772335).
+The earlier three-figure workflow is archived on [Zenodo](https://doi.org/10.5281/zenodo.24772335).
 Use [GitHub tag v1.1.1](https://github.com/NUDTPingLuo/Fed-PDE/tree/v1.1.1),
-commit `1994d89`, to reproduce the manuscript. The figure Source Data accompany
-the manuscript; third-party datasets remain at the upstream sources.
+commit `1994d89`, for that archived version. Use the commit containing the
+bridge scripts for the updated Fig. 3 workflow. The figure Source Data
+accompany the manuscript; third-party datasets remain at the upstream sources.
 
 The earlier v1.0 release, including its recorded results, remains archived at
 [DOI: 10.5281/zenodo.23662112](https://doi.org/10.5281/zenodo.23662112).
