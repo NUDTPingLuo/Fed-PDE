@@ -1,31 +1,45 @@
 # Fed-PDE
 
-Code and recorded results for solution-space Dirichlet partitioning, FedAvg
-and SB-CFO across seven controlled and public PDE-learning tasks.
-The current manuscript is titled *Physical response heterogeneity and learning
-dynamics in federated PDE modelling*.
+Code and recorded results for *Physical response heterogeneity and learning
+dynamics in federated PDE modelling*. The experiments study how the PDE
+solutions distributed among clients relate to local training updates and
+prediction error. They use solution-space Dirichlet partitioning and FedAvg
+on controlled and public PDE datasets.
 
-## Install
+## Set up
 
-Use Python 3.10+ and a PyTorch build compatible with your CPU/CUDA environment.
+From the repository root, install the dependencies in a Python environment
+with a PyTorch build appropriate for your CPU or GPU:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-The manuscript experiments used an NVIDIA RTX 5090, Python 3.10.22,
-PyTorch 2.7.1+cu128 and NumPy 1.26.4.
+The included solvers generate the controlled data. See [data/README.md](data/README.md)
+for the sources and local paths of the public datasets.
 
-## Reproduce the three main figures
+## Redraw the four main figures
 
-Run from the repository root after installing the requirements. Public simulations
-require the datasets listed in [data/README.md](data/README.md). The tracked
-results cover the older benchmark runs, not every input to the three new figures.
-The commands below generate the missing experiment outputs; plotting does not train a model.
+Extract the manuscript's companion Source Data into `source_data/` so that
+`source_data/Figure_1/` through `source_data/Figure_4/` are directly visible.
+To read from a different directory, set the `FED_PDE_SOURCE_DATA` environment
+variable to the directory containing those four folders.
 
-**Fig. 1 — Separating input, response and update differences.** Generate the
-input-matched Darcy partitions, dual-input Darcy comparisons and five-step
-update probes before extracting the fields and rendering the spatial-control panel:
+```bash
+python plot_figures_1_2.py
+python plot_figures_3_4.py
+```
+
+The scripts write `fig1.pdf` through `fig4.pdf` to `output/main_figures/`.
+They read the supplied figure tables and arrays; they do not train models.
+The archival benchmark outputs bundled in `results/` are not a substitute
+for the manuscript Source Data.
+
+## Run the manuscript experiments
+
+**Fig. 1 — Input, response and local updates.** Generate the input-matched
+Darcy partitions and the dual-input Darcy controls. The rank diagnostics
+compare input and response representations with five-step update disagreement.
 
 ```bash
 python geometry_main.py --match-input --task darcy --stage partition --candidates 1536 --exact-pairs 1200000 --input-mean-tol 0.01 --input-profile-tol 0.03 --output-dir results/input_matched_geometry_pool1536_v3
@@ -35,131 +49,61 @@ python experiment_c3.py --task darcy --stage all --device cuda:0
 python experiment_c3_spatial.py --task burgers
 python experiment_c3_spatial.py --task darcy
 python prepare_fig1_fields.py
-python plot_fig1_four_panels.py --spatial-preview
 ```
 
-Output: `output/fig1_spatial_preview/fig1_four_panels.pdf`.
-The field extraction also checks the seed-0 allocation against the
-low-viscosity Burgers run under `results/ablation_viscosity/burgers/`.
+The field extraction reads the low-viscosity Burgers runs under
+`results/ablation_viscosity/burgers/`. See the
+[experiment guide](docs/response_study.md) for further prerequisites.
 
-**Fig. 2 — Calibrating response shift on independent pools.** These runs
-compare partition rules on calibration and held-out samples without FL training:
+**Figs. 2–3 — Calibrate on independent pools, then train on the frozen
+held-out allocations.**
 
 ```bash
 python experiment_alpha_recalibration.py --task burgers
 python experiment_alpha_recalibration.py --task darcy
+python experiment_response_study.py --stage geometry --device cpu
 python prepare_fig2_fields.py
-python plot_fig2_calibration.py
+python experiment_response_study.py --stage probe --device cuda:0
+python experiment_response_study.py --stage train --reps 3 --device cuda:0
 ```
 
-Output: `output/fig2_calibration/fig2_calibration.pdf`.
-See [the calibration protocol](docs/ALPHA_RECALIBRATION.md) for budgets and targets.
-
-**Fig. 3a — Input-matched Burgers comparison.** This experiment uses newly
-generated low-viscosity Burgers pools (viscosity 0.005), ten clients with 40
-training examples each, and a frozen High/Low pair per pool. It asks whether
-response separation is accompanied by changes in five-step update variance or
-validation-selected test error after matching input distances. It shares the
-equal-capacity allocation design with Fig. 2, but does not train the held-out
-partitions selected by Fig. 2's calibration. The fixed-rule control uses the
-same pools and restricts both arms to input bins with alpha 0.1.
-
-```bash
-python experiment_fig2_fig3_bridge.py --stage all --device cuda:0
-python experiment_fig3_fixed_alpha_bridge.py --stage all --device cuda:0
-```
-
-See [the original comparison](docs/fig2_fig3_bridge.md) and
-[the fixed-rule control](docs/fig3_fixed_alpha_bridge.md) for staged execution,
-matching thresholds and output definitions. The two designs reuse five pools;
-treat them as separate comparisons, not ten independent repeats.
-
-**Fig. 3b–e — Seven-task training and prediction.** Use the bundled formal/public
-seed diagnostics for the original protocol and generate the separate
-validation-selected results, including the final checkpoint of each run:
+**Fig. 4 — Seven-task benchmark.** Train the validation-selected runs, then
+measure the gradient components and update disagreement on the same
+reconstructed client partitions.
 
 ```bash
 python best_val_main.py --task all --dry-run
 python best_val_main.py --task all --device cuda:0
-python plot_fig3_bridge_first.py --with-fixed-rule --compact-labels --caption-first --grouped-spacing
+python experiment_response_study.py --stage seven --device cuda:0
 ```
 
-Output: `output/fig3_grouped_spacing/fig3_grouped_spacing_preview.pdf`, with a
-companion CSV for panel a. If the manuscript Source Data are available,
-`--benchmark-source-data /path/to/Figure_3` can replace the regenerated
-seven-task input to the plotting command. It still reads the two completed
-Burgers comparison runs. See [the checkpoint-selection protocol](docs/BEST_VAL.md).
-Smoke runs use separate outputs and do not reproduce the reported estimates.
+The [experiment guide](docs/response_study.md) also lists the input-matched
+Burgers and historical controls. It explains the output tables, the
+first-round gradient decomposition and how to use the smoke mode.
+The full runs use 1,000 communication rounds for checkpoint evaluation.
+Substitute `--device cpu` if needed; CPU training can take substantially longer.
 
-## Original benchmark and supplementary experiments
-
-Run commands from the repository root. Controlled data are generated by the
-included solvers; public-data sources and paths are in [data/README.md](data/README.md).
+## Supplementary experiments and checks
 
 ```bash
 python main.py --study all --device cuda:0
 python real_world_main.py --task all --device cuda:0
 python sb_cfo_main.py --task all --device cuda:0
-```
-
-Configurations are in `config/`. Add `--dry-run` to inspect a plan or `--smoke`
-for a small integration run. Use `--device cpu` for CPU execution.
-The latest formal results are included in `results/`, with field definitions
-and checksums in [results/README.md](results/README.md). Completed matching runs are skipped; controlled/public runners accept
-`--force` to overwrite them. For SB-CFO experiments with changed settings or
-source/runtime fingerprints, choose a new `--output-dir`.
-
-The cylinder geometry mask uses rows for y and columns for x, matching the
-native velocity arrays. To regenerate all cylinder results with this correction:
-
-```bash
-python real_world_main.py --task cfd_cylinder --device cuda:0 --force
-```
-
-## Earlier benchmark plots and checks
-
-The bundled results allow analysis without retraining. Recreating the full
-figure set also requires the public datasets and controlled examples:
-
-```bash
 python tools/audit_manuscript.py
-python plot_training_sample_thumbnails.py
 python plot_paper_figures.py
 python plot_sb_cfo_figures.py
-```
-
-The audit regenerates the final table and source data in `output/reproducibility/`.
-Figures are written under `output/pdf/`; add `--previews` for PNG previews.
-The plotting code uses within-seed error differences and pointwise 95% Student-t
-intervals across five seeds. Tests and standalone mathematical checks:
-
-```bash
 python -m unittest discover -s tests
 python tools/check_adam_theory.py
 python tools/check_notation_geometry.py
 ```
 
-## Files
-
-- `config/`: experiment configurations
-- `operator_tasks/`, `real_world/`, `sb_cfo/`, `util/`: numerical solvers, data loaders and algorithms
-- `main.py`, `real_world_main.py`, `sb_cfo_main.py`: training entry points
-- `plot_*.py`, `tools/`, `tests/`: analysis, figures and verification
-- `results/`: completed CSV/JSON observations, metadata and checksums
+Training configurations are in `config/`. See [results/README.md](results/README.md)
+for the bundled results and checksums. The original supplementary runs and
+the newer fixed-capacity and validation-selected studies use different output
+directories.
 
 ## License and citation
 
-[MIT](LICENSE). See [CITATION.cff](CITATION.cff) for software authorship.
-Third-party data and dependencies retain their own licenses.
-
-The earlier three-figure workflow is archived on [Zenodo](https://doi.org/10.5281/zenodo.24772335).
-Use [GitHub tag v1.1.1](https://github.com/NUDTPingLuo/Fed-PDE/tree/v1.1.1),
-commit `1994d89`, for that archived version. Use the commit containing the
-bridge scripts for the updated Fig. 3 workflow. The figure Source Data
-accompany the manuscript; third-party datasets remain at the upstream sources.
-
-The earlier v1.0 release, including its recorded results, remains archived at
-[DOI: 10.5281/zenodo.23662112](https://doi.org/10.5281/zenodo.23662112).
-That archive predates the cylinder correction. Cite the exact Git commit when
-using this updated code and results. [Version 1.1.0](https://doi.org/10.5281/zenodo.23686922)
-archives the earlier benchmark, not the three-figure workflow above.
+The source code is licensed under the [MIT License](LICENSE).
+See [CITATION.cff](CITATION.cff) for software authorship. Third-party datasets
+and dependencies retain their own licenses.
